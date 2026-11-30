@@ -10,7 +10,7 @@ describe('messages', () => {
 
     const result = await makeService(fetch).messages.sendTextMessage('+20 100 555 1234', 'Hello there', true);
 
-    expect(result).toEqual({ success: true, message_id: 'wamid.abc123', error: null });
+    expect(result).toEqual({ success: true, message_id: 'wamid.abc123', error: null, status: 200, error_code: null, error_subcode: null });
     expect(requests).toHaveLength(1);
     expect(requests[0]!.url).toBe(`${BASE}/123456789/messages`);
     expect(requests[0]!.method).toBe('POST');
@@ -28,7 +28,13 @@ describe('messages', () => {
 
     const result = await makeService(fetch).messages.sendTextMessage('123', 'Hi');
 
-    expect(result).toEqual({ success: false, message_id: null, error: 'Invalid phone number' });
+    expect(result).toEqual({
+      success: false,
+      message_id: null,
+      error: 'Invalid phone number',
+      status: 400,
+      error_code: null, error_subcode: null,
+    });
   });
 
   it('fails without sending when not configured', async () => {
@@ -57,7 +63,7 @@ describe('messages', () => {
       { type: 'body', parameters: [{ type: 'text', text: 'John' }] },
     ]);
 
-    expect(result).toEqual({ success: true, message_id: 'wamid.tpl1', error: null });
+    expect(result).toEqual({ success: true, message_id: 'wamid.tpl1', error: null, status: 200, error_code: null, error_subcode: null });
     expect(requests[0]!.json.type).toBe('template');
     expect(requests[0]!.json.template).toEqual({
       name: 'order_update',
@@ -300,7 +306,13 @@ describe('other services', () => {
 
     const result = await makeService(fetch, { businessAccountId: null }).flows.getFlows();
 
-    expect(result).toEqual({ success: false, data: {}, error: 'WhatsApp API is not configured.', status: 0 });
+    expect(result).toEqual({
+      success: false,
+      data: {},
+      error: 'WhatsApp API is not configured.',
+      status: 0,
+      error_code: null, error_subcode: null,
+    });
     expect(requests).toHaveLength(0);
   });
 });
@@ -356,6 +368,7 @@ describe('client', () => {
       data: {},
       error: 'Connection to the WhatsApp API failed: getaddrinfo ENOTFOUND',
       status: 0,
+      error_code: null, error_subcode: null,
     });
   });
 
@@ -364,7 +377,7 @@ describe('client', () => {
 
     const result = await makeService(fetch).messages.markMessageAsRead('wamid.1');
 
-    expect(result).toEqual({ success: false, data: {}, error: 'Unknown error', status: 502 });
+    expect(result).toEqual({ success: false, data: {}, error: 'Unknown error', status: 502, error_code: null, error_subcode: null });
   });
 });
 

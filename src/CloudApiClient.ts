@@ -1,6 +1,9 @@
+import { createHmac } from 'node:crypto';
+
 import type {
   ApiResult,
   DownloadResult,
+  ErrorCodes,
   FetchLike,
   FileContents,
   JsonObject,
@@ -20,6 +23,25 @@ const env = (name: string): string | undefined => {
 export function compact<T extends Record<string, unknown>>(object: T): JsonObject {
   return Object.fromEntries(Object.entries(object).filter(([, value]) => value !== null && value !== undefined));
 }
+
+/** `appsecret_proof` for a token: hex HMAC-SHA256 of the access token, keyed with the app secret. */
+export function appSecretProof(accessToken: string, appSecret: string): string {
+  return createHmac('sha256', appSecret).update(accessToken).digest('hex');
+}
+
+/** Read Meta's numeric `error.code` / `error.error_subcode` from a response body. */
+export function extractErrorCodes(json: unknown): ErrorCodes {
+  const error = json !== null && typeof json === 'object' ? (json as JsonObject).error : null;
+  const num = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
+
+  if (error === null || typeof error !== 'object') {
+    return { error_code: null, error_subcode: null };
+  }
+
+  return { error_code: num(error.code), error_subcode: num(error.error_subcode) };
+}
+
+const NO_CODES: ErrorCodes = { error_code: null, error_subcode: null };
 
 /** Encode a query object; nested arrays/objects use bracket notation. */
 export function buildQuery(query: QueryParams): string {
@@ -76,6 +98,14 @@ export class CloudApiClient {
 
   get appSecret(): string | null {
     return this.config.appSecret || env('WHATSAPP_APP_SECRET') || null;
+  }
+
+  /** Whether `appsecret_proof` is added to Graph API requests (option, else WHATSAPP_APP_SECRET_PROOF). */
+  get usesAppSecretProof(): boolean {
+    if (this.config.appSecretProof != null) return this.config.appSecretProof;
+    const value = env('WHATSAPP_APP_SECRET_PROOF')?.toLowerCase();
+
+    return value === 'true' || value === '1';
   }
 
   /** Whether the API token required for authenticated calls is configured. */
@@ -176,7 +206,7 @@ export class CloudApiClient {
     try {
       response = await this.request(url, { method: 'GET' }, { timeoutMs: 30_000, attempts: 2 });
     } catch (error) {
-      return { success: false, contents: null, error: this.connectionError(error), status: 0 };
+      return { success: false, contents: null, error: this.connectionError(error), status: 0, ...NO_CODES };
     }
 
     if (response.ok) {
@@ -185,14 +215,18 @@ export class CloudApiClient {
         contents: Buffer.from(await response.arrayBuffer()),
         error: null,
         status: response.status,
+        ...NO_CODES,
       };
     }
+
+    const json = await this.parseJson(response);
 
     return {
       success: false,
       contents: null,
-      error: this.extractError(await this.parseJson(response), response.status),
+      error: this.extractError(json, response.status),
       status: response.status,
+      ...extractErrorCodes(json),
     };
   }
 
@@ -200,13 +234,27 @@ export class CloudApiClient {
   unconfiguredResponse(action: string): ApiResult {
     this.logger.error(`[WhatsApp] Cannot ${action}: WhatsApp API is not configured.`);
 
-    return { success: false, data: {}, error: 'WhatsApp API is not configured.', status: 0 };
+    return { success: false, data: {}, error: 'WhatsApp API is not configured.', status: 0, ...NO_CODES };
   }
 
   private withQuery(url: string, query: QueryParams): string {
     const queryString = buildQuery(query);
 
     return queryString === '' ? url : `${url}?${queryString}`;
+  }
+
+  /** Append `appsecret_proof` when it is turned on and both the token and the app secret are set. */
+  private withAppSecretProof(url: string): string {
+    const token = this.apiToken;
+    const secret = this.appSecret;
+
+    if (!this.usesAppSecretProof || token === null || secret === null) {
+      return url;
+    }
+
+    const separator = url.includes('?') ? '&' : '?';
+
+    return `${url}${separator}appsecret_proof=${appSecretProof(token, secret)}`;
   }
 
   private jsonInit(method: string, payload: JsonObject): RequestInit {
@@ -223,17 +271,23 @@ export class CloudApiClient {
    */
   private async sendRequest(url: string, init: RequestInit, options: RequestOptions): Promise<ApiResult> {
     try {
-      const response = await this.request(url, init, options);
+      const response = await this.request(this.withAppSecretProof(url), init, options);
       const json = await this.parseJson(response);
       const data = json !== null && typeof json === 'object' ? (json as JsonObject) : {};
 
       if (response.ok) {
-        return { success: true, data, error: null, status: response.status };
+        return { success: true, data, error: null, status: response.status, ...NO_CODES };
       }
 
-      return { success: false, data, error: this.extractError(json, response.status), status: response.status };
+      return {
+        success: false,
+        data,
+        error: this.extractError(json, response.status),
+        status: response.status,
+        ...extractErrorCodes(json),
+      };
     } catch (error) {
-      return { success: false, data: {}, error: this.connectionError(error), status: 0 };
+      return { success: false, data: {}, error: this.connectionError(error), status: 0, ...NO_CODES };
     }
   }
 

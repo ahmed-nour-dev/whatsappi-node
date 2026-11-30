@@ -30,6 +30,20 @@ export interface WhatsAppConfig {
   fetch?: FetchLike | null;
   /** Pause between the two attempts of a retried GET, in milliseconds. Default 500. */
   retryDelayMs?: number;
+  /**
+   * Add `appsecret_proof` (HMAC-SHA256 of the API token, keyed with the app secret) to every
+   * Graph API request. Needed when the app has "Require App Secret" turned on. Off by default.
+   * Env: WHATSAPP_APP_SECRET_PROOF (`true`/`1`)
+   */
+  appSecretProof?: boolean | null;
+}
+
+/** Meta's numeric error fields. Both are null on success, on network errors and when Meta sent none. */
+export interface ErrorCodes {
+  /** `error.code` from Meta, e.g. 131047 (re-engagement window closed) or 130429 (rate limit). */
+  error_code: number | null;
+  /** `error.error_subcode` from Meta. */
+  error_subcode: number | null;
 }
 
 /** A JSON object as returned by the Graph API. */
@@ -37,7 +51,7 @@ export interface WhatsAppConfig {
 export type JsonObject = Record<string, any>;
 
 /** Standard result of most calls. `status` is 0 when no HTTP response was received. */
-export interface ApiResult<T = JsonObject> {
+export interface ApiResult<T = JsonObject> extends ErrorCodes {
   success: boolean;
   data: T;
   error: string | null;
@@ -45,10 +59,12 @@ export interface ApiResult<T = JsonObject> {
 }
 
 /** Result of every send-message call. */
-export interface SendResult {
+export interface SendResult extends ErrorCodes {
   success: boolean;
   message_id: string | null;
   error: string | null;
+  /** HTTP status of the send; 0 when no response was received or the client is not configured. */
+  status: number;
 }
 
 /** Result of a media upload. */
@@ -59,7 +75,7 @@ export interface UploadResult {
 }
 
 /** Result of a media download. */
-export interface DownloadResult {
+export interface DownloadResult extends ErrorCodes {
   success: boolean;
   contents: Buffer | null;
   error: string | null;

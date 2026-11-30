@@ -26,6 +26,7 @@ WHATSAPP_BUSINESS_ACCOUNT_ID=
 WHATSAPP_API_TOKEN=
 WHATSAPP_VERIFY_TOKEN=
 WHATSAPP_APP_SECRET=
+WHATSAPP_APP_SECRET_PROOF=false
 WHATSAPP_API_URL=https://graph.facebook.com/v21.0
 ```
 
@@ -40,6 +41,7 @@ const whatsApp = new WhatsAppService({
   businessAccountId: '...',
   verifyToken: '...',
   appSecret: '...',
+  appSecretProof: true, // optional: add appsecret_proof to every Graph API call
   apiUrl: 'https://graph.facebook.com/v21.0',
   logger: console, // optional, silent by default
 });
@@ -57,13 +59,32 @@ const whatsApp = new WhatsAppService();
 
 const result = await whatsApp.messages.sendTextMessage('15551234567', 'Hello!');
 
-// result is { success: true, message_id: 'wamid...', error: null }
+// result is { success: true, message_id: 'wamid...', error: null, status: 200, error_code: null, error_subcode: null }
 ```
 
 Every call resolves to a normalized object — `{ success, data, error, status }` for most endpoints,
 with a few send-oriented shortcuts (`{ success, message_id, error }`, `{ success, media_id, error }`)
 for the most common calls. Failures are reported through `success: false` and `error`, never by
 throwing; `status` is `0` when no HTTP response was received.
+
+Failed calls also carry Meta's numeric `error_code` and `error_subcode` (both `null` on success, on
+network errors and when Meta sent none), so you can branch on the error instead of parsing the message:
+
+```js
+const result = await whatsApp.messages.sendTextMessage(to, text);
+
+if (result.error_code === 131047) {
+  // the 24-hour customer service window is closed: send an approved template instead
+} else if (result.error_code === 130429 || result.status === 429) {
+  // throughput limit: retry later
+}
+```
+
+When your Meta app has **Require App Secret** turned on, set `appSecretProof: true` (or
+`WHATSAPP_APP_SECRET_PROOF=true`) together with `appSecret`. Every Graph API request then carries
+`appsecret_proof`, the HMAC-SHA256 of the API token keyed with the app secret. Media downloads are not
+Graph API URLs and never get it. `appSecretProof(token, secret)` and `extractErrorCodes(body)` are also
+exported on their own.
 
 ### Domain services
 
@@ -179,6 +200,9 @@ so an unconfigured webhook can never be spoofed by omission.
   retried, so a timed-out send can't produce a duplicate message.
 - `sendCatalogMessage(to, bodyText, footer, thumbnailProductRetailerId)` drops the PHP version's
   unused third `$parameterValue` argument.
+- Results also carry `error_code` and `error_subcode`, and send results carry `status`. The PHP package
+  doesn't return these.
+- Optional `appSecretProof` adds `appsecret_proof` to Graph API calls.
 - Logging is off unless you pass a `logger` (anything with `info`/`warn`/`error`, e.g. `console`).
 
 ## Testing
