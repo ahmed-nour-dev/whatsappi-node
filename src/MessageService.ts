@@ -278,7 +278,14 @@ export class MessageService {
     if (!this.client.isConfigured() || !phoneNumberId) {
       this.client.logger.error('[WhatsApp] Cannot send message: API token or phone number ID is not configured.');
 
-      return { success: false, message_id: null, error: 'WhatsApp API is not configured.' };
+      return {
+        success: false,
+        message_id: null,
+        error: 'WhatsApp API is not configured.',
+        status: 0,
+        error_code: null,
+        error_subcode: null,
+      };
     }
 
     const result = await this.client.post(`${phoneNumberId}/messages`, {
@@ -293,7 +300,7 @@ export class MessageService {
       const messageId: string | null = result.data.messages?.[0]?.id ?? null;
       this.client.logger.info('[WhatsApp] Message sent.', { to, type, message_id: messageId });
 
-      return { success: true, message_id: messageId, error: null };
+      return { success: true, message_id: messageId, error: null, status: result.status, error_code: null, error_subcode: null };
     }
 
     this.client.logger.error('[WhatsApp] Failed to send message.', {
@@ -301,9 +308,17 @@ export class MessageService {
       type,
       status: result.status,
       error: result.error,
+      error_code: result.error_code,
     });
 
-    return { success: false, message_id: null, error: result.error };
+    return {
+      success: false,
+      message_id: null,
+      error: result.error,
+      status: result.status,
+      error_code: result.error_code,
+      error_subcode: result.error_subcode,
+    };
   }
 
   /** Build the reply context object when replying to a message. */

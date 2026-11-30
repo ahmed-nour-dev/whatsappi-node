@@ -1,5 +1,5 @@
 export { WhatsAppService } from './WhatsAppService.js';
-export { CloudApiClient } from './CloudApiClient.js';
+export { CloudApiClient, appSecretProof, extractErrorCodes } from './CloudApiClient.js';
 export { WebhookVerifier } from './WebhookVerifier.js';
 export { MessageService, type ReplyButton } from './MessageService.js';
 export { TemplateService } from './TemplateService.js';
@@ -15,6 +15,7 @@ export { FlowService } from './FlowService.js';
 export type {
   ApiResult,
   DownloadResult,
+  ErrorCodes,
   FetchLike,
   FileContents,
   JsonObject,
